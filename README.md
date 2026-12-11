@@ -2,27 +2,6 @@
 
 API live chat berbasis Laravel dengan database MariaDB/MySQL dan Laravel database queue.
 
-## Dokumentasi API
-
-Clone repo, jalankan `php artisan serve`, kemudian buka halaman dokumentasi API & demo chat di:
-
-```text
-https://localhost:xxxx
-```
-
-Ganti `xxxx` dengan port aplikasi yang aktif. Jika menggunakan `php artisan serve`, URL default adalah:
-
-```text
-http://127.0.0.1:8000
-```
-
-Demo menggunakan Bootstrap dan jQuery untuk:
-
-- Membuat user.
-- Membuat room.
-- Memilih user dan room.
-- Mengirim pesan.
-- Membaca dan memperbarui pesan secara otomatis.
 
 ## Prasyarat
 
@@ -130,6 +109,30 @@ php artisan queue:work --queue=chat
 
 Queue worker wajib aktif agar request create user, room, dan message diproses.
 
+#
+# Dokumentasi API
+
+Buka halaman dokumentasi API & demo chat di:
+
+```text
+https://localhost:xxxx
+```
+
+Ganti `xxxx` dengan port aplikasi yang aktif. Jika menggunakan `php artisan serve`, URL default adalah:
+
+```text
+http://127.0.0.1:8000
+```
+
+Demo menggunakan Bootstrap dan jQuery untuk:
+
+- Membuat user.
+- Membuat room.
+- Memilih user dan room.
+- Mengirim pesan.
+- Membaca dan memperbarui pesan secara otomatis.
+
+
 ## Endpoint API
 
 | Method | Endpoint | Keterangan |
@@ -215,3 +218,5 @@ WebSocket belum diimplementasikan. Kontrak endpoint realtime sementara adalah:
 ```text
 ws://127.0.0.1:8000/ws/chat/{roomId}
 ```
+
+
