@@ -3,7 +3,7 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Live Chat API - Panduan Testing</title>
+        <title>Live Chat API Docs</title>
         <style>
             :root {
                 color-scheme: light;
@@ -156,10 +156,6 @@
                 background: #0f766e;
             }
 
-            .method.ws {
-                background: #c2410c;
-            }
-
             .grid {
                 display: grid;
                 gap: 16px;
@@ -202,11 +198,9 @@
     <body>
         <header>
             <div>
-                <h1>Live Chat API</h1>
+                <h1>Live Chat API DOCS</h1>
                 <p>
-                    Panduan instalasi dan testing API live chat berbasis Laravel.
-                    API menyimpan data ke MariaDB dan memproses create user, room, serta
-                    message melalui Laravel database queue.
+                    Dibuat untuk keperluan testing dalam rangka proses rekrutmen PT. UNICCM. 
                 </p>
             </div>
         </header>
@@ -282,7 +276,15 @@ DB_DATABASE=chat
 DB_USERNAME=root
 DB_PASSWORD=
 
-QUEUE_CONNECTION=database</pre>
+QUEUE_CONNECTION=database
+BROADCAST_CONNECTION=reverb
+
+REVERB_APP_ID=live-chat
+REVERB_APP_KEY=live-chat-key
+REVERB_APP_SECRET=live-chat-secret
+REVERB_HOST=127.0.0.1
+REVERB_PORT=8080
+REVERB_SCHEME=http</pre>
                         Sesuaikan username dan password dengan konfigurasi MariaDB/MySQL lokal.
                     </li>
                     <li>
@@ -312,7 +314,7 @@ php artisan migrate</pre>
 
             <section class="card" id="jalankan">
                 <h2>2. Menjalankan API untuk Testing</h2>
-                <p>Buka dua terminal pada folder project dan jalankan perintah berikut.</p>
+                <p>Buka tiga terminal pada folder project dan jalankan perintah berikut.</p>
 
                 <h3>Terminal 1 - API server</h3>
                 <pre>php artisan serve</pre>
@@ -325,9 +327,22 @@ php artisan migrate</pre>
                     belum masuk database.
                 </p>
 
+                <h3>Terminal 3 - Laravel Reverb</h3>
+                <pre>php artisan reverb:start</pre>
+                <p>
+                    Reverb wajib aktif agar pesan baru dikirim ke semua client pada room
+                    yang sama secara realtime.
+                </p>
+
+                <p>
+                    Alternatif: jalankan server, queue, Reverb, dan Vite sekaligus dengan
+                    <code>composer run dev</code>.
+                </p>
+
                 <div class="card success">
                     <strong>Siap testing jika:</strong>
-                    server menampilkan URL API dan worker menampilkan status <code>Listening for new jobs</code>.
+                    server menampilkan URL API, worker menampilkan <code>Listening for new jobs</code>,
+                    dan Reverb menampilkan <code>Starting server</code>.
                 </div>
             </section>
 
@@ -424,7 +439,7 @@ php artisan migrate</pre>
                             <tr>
                                 <td><span class="method">POST</span></td>
                                 <td><code>/api/messages</code></td>
-                                <td>room_id, user_id, message</td>
+                                <td>room_id, user_id, message, request_id opsional</td>
                                 <td>202 - request masuk queue</td>
                             </tr>
                             <tr>
@@ -461,7 +476,8 @@ php artisan migrate</pre>
                     <pre>{
   "room_id": 1,
   "user_id": 1,
-  "message": "Halo!"
+  "message": "Halo!",
+  "request_id": "8f14e45f-ea6f-4b58-85d7-3cde6ffb9a17"
 }</pre>
                 </div>
 
@@ -517,6 +533,15 @@ php artisan migrate</pre>
                         </ul>
                     </article>
                     <article>
+                        <h3>Realtime</h3>
+                        <ul>
+                            <li>Server: Laravel Reverb.</li>
+                            <li>Channel: <code>chat.room.{roomId}</code>.</li>
+                            <li>Event: <code>message.sent</code>.</li>
+                            <li>Fallback: polling GET messages setiap 3 detik jika koneksi terputus.</li>
+                        </ul>
+                    </article>
+                    <article>
                         <h3>Validasi</h3>
                         <ul>
                             <li>User: name wajib, email valid dan unik, password minimal 8 karakter.</li>
@@ -549,6 +574,10 @@ php artisan migrate</pre>
                         <p>Pastikan terminal queue worker aktif dan menggunakan <code>--queue=chat</code>. Periksa juga tabel <code>failed_jobs</code>.</p>
                     </article>
                     <article>
+                        <h3>Realtime gagal</h3>
+                        <p>Pastikan <code>php artisan reverb:start</code> aktif dan <code>REVERB_HOST=127.0.0.1</code> dengan port <code>8080</code>.</p>
+                    </article>
+                    <article>
                         <h3>HTTP 422</h3>
                         <p>Periksa JSON, email unik, password minimal 8 karakter, serta keberadaan room_id dan user_id.</p>
                     </article>
@@ -562,9 +591,9 @@ php artisan migrate</pre>
             <section class="card">
                 <h2>Realtime WebSocket</h2>
                 <p>
-                    Kontrak endpoint realtime sementara adalah
-                    <code>ws://127.0.0.1:8000/ws/chat/{roomId}</code>.
-                    WebSocket server dan event broadcasting belum diimplementasikan pada tahap ini.
+                    Laravel Reverb membroadcast event <code>message.sent</code> ke channel
+                    <code>chat.room.{roomId}</code>. Demo memakai Laravel Echo dan Pusher JS
+                    untuk menerima pesan realtime.
                 </p>
             </section>
         </main>

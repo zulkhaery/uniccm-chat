@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Events\ChatMessageSent;
 use App\Models\Message;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -14,13 +15,18 @@ class CreateMessageJob implements ShouldQueue
 
     public int $backoff = 10;
 
-    public function __construct(public array $attributes)
+    public function __construct(
+        public array $attributes,
+        public string $requestId,
+    )
     {
         $this->onQueue('chat');
     }
 
     public function handle(): void
     {
-        Message::create($this->attributes);
+        $message = Message::create($this->attributes);
+
+        ChatMessageSent::dispatch($message, $this->requestId);
     }
 }

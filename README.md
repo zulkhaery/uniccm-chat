@@ -1,12 +1,19 @@
 # Live Chat API
 
-API live chat berbasis Laravel dengan database MariaDB/MySQL dan Laravel database queue.
+API live chat berbasis Laravel 12 dengan MariaDB/MySQL, database queue, dan Laravel Reverb untuk realtime messaging.
 
+## Dokumentasi dan Demo
+
+- Dokumentasi API: `http://127.0.0.1:8000/`
+- Demo chat: `http://127.0.0.1:8000/demo`
+
+Jika aplikasi dijalankan pada port atau domain lain, ganti host dan port sesuai konfigurasi lokal.
 
 ## Prasyarat
 
 - PHP 8.2 atau lebih baru.
 - Composer.
+- Node.js dan npm.
 - MariaDB/MySQL.
 - Ekstensi PHP PDO MySQL.
 
@@ -14,11 +21,11 @@ API live chat berbasis Laravel dengan database MariaDB/MySQL dan Laravel databas
 
 1. Masuk ke folder project:
 
-   ```bash
+   ```powershell
    cd C:\xampp\htdocs\uniccm-chat
    ```
 
-2. Install dependency:
+2. Install dependency PHP:
 
    ```bash
    composer install
@@ -44,7 +51,7 @@ API live chat berbasis Laravel dengan database MariaDB/MySQL dan Laravel databas
    COLLATE utf8mb4_unicode_ci;
    ```
 
-6. Sesuaikan konfigurasi database di `.env`:
+6. Sesuaikan `.env`:
 
    ```env
    DB_CONNECTION=mysql
@@ -55,83 +62,75 @@ API live chat berbasis Laravel dengan database MariaDB/MySQL dan Laravel databas
    DB_PASSWORD=
 
    QUEUE_CONNECTION=database
+   BROADCAST_CONNECTION=reverb
+
+   REVERB_APP_ID=live-chat
+   REVERB_APP_KEY=live-chat-key
+   REVERB_APP_SECRET=live-chat-secret
+   REVERB_HOST=127.0.0.1
+   REVERB_PORT=8080
+   REVERB_SCHEME=http
    ```
 
-7. Siapkan struktur database dengan salah satu cara berikut.
+7. Siapkan tabel database dengan salah satu opsi berikut.
 
-   **Opsi A - Import SQL (direkomendasikan untuk testing):**
+   **Opsi A: import SQL**
 
-   Import file `db-chat.sql` yang berada di root project ke database `chat`.
+   Import `db-chat.sql` dari root project ke database `chat`.
 
    Melalui phpMyAdmin:
 
    1. Pilih database `chat`.
    2. Buka tab **Import**.
-   3. Pilih file `db-chat.sql`.
+   3. Pilih `db-chat.sql`.
    4. Klik **Import**.
 
-   Atau melalui terminal:
+   Melalui terminal:
 
    ```bash
    mysql -u root -p chat < db-chat.sql
    ```
 
-   Jika username atau password berbeda, sesuaikan perintah di atas.
+   File SQL berisi struktur tabel dan data testing. Import akan menghapus tabel lama dengan nama yang sama.
 
-   > File `db-chat.sql` berisi struktur tabel dan data testing. Import akan
-   > menghapus tabel dengan nama yang sama sebelum membuatnya kembali.
-
-   **Opsi B - Menggunakan migrasi Laravel:**
+   **Opsi B: migrasi Laravel**
 
    ```bash
    php artisan config:clear
    php artisan migrate
    ```
 
-   Jangan menjalankan kedua opsi bersamaan pada database yang sama. Pilih
-   import SQL atau migrasi Laravel.
+   Jangan menjalankan import SQL dan migrasi pada database yang sama.
+
+8. Bersihkan cache konfigurasi:
+
+   ```bash
+   php artisan config:clear
+   ```
 
 ## Menjalankan Aplikasi
 
-Buka dua terminal pada folder project.
-
-Terminal 1:
+Jalankan tiga proses pada terminal berbeda:
 
 ```bash
 php artisan serve
 ```
 
-Terminal 2:
-
 ```bash
 php artisan queue:work --queue=chat
 ```
 
-Queue worker wajib aktif agar request create user, room, dan message diproses.
-
-#
-# Dokumentasi API
-
-Buka halaman dokumentasi API & demo chat di:
-
-```text
-https://localhost:xxxx
+```bash
+php artisan reverb:start
 ```
 
-Ganti `xxxx` dengan port aplikasi yang aktif. Jika menggunakan `php artisan serve`, URL default adalah:
+Atau jalankan seluruh proses dengan:
 
-```text
-http://127.0.0.1:8000
+```bash
+composer run dev
 ```
 
-Demo menggunakan Bootstrap dan jQuery untuk:
-
-- Membuat user.
-- Membuat room.
-- Memilih user dan room.
-- Mengirim pesan.
-- Membaca dan memperbarui pesan secara otomatis.
-
+Queue worker wajib aktif agar create user, room, dan message diproses. Reverb wajib aktif agar pesan dikirim secara realtime.
 
 ## Endpoint API
 
@@ -143,6 +142,8 @@ Demo menggunakan Bootstrap dan jQuery untuk:
 | `GET` | `/api/rooms` | Menampilkan daftar room |
 | `POST` | `/api/messages` | Mengirim pesan melalui queue |
 | `GET` | `/api/rooms/{room}/messages` | Menampilkan pesan room |
+
+Semua endpoint API menggunakan prefix `/api`.
 
 ## Contoh Request
 
@@ -173,6 +174,12 @@ curl -X POST "http://127.0.0.1:8000/api/messages" ^
   -d "{\"room_id\":1,\"user_id\":1,\"message\":\"Halo!\"}"
 ```
 
+### Read Users
+
+```bash
+curl "http://127.0.0.1:8000/api/users"
+```
+
 ### Read Rooms
 
 ```bash
@@ -197,13 +204,17 @@ Endpoint create mengembalikan HTTP `202 Accepted`:
 }
 ```
 
-Endpoint GET mengembalikan HTTP `200 OK`.
+Endpoint GET mengembalikan HTTP `200 OK`. Validasi gagal mengembalikan HTTP `422`.
 
-## Validasi
+## Realtime
 
-- User: `name` wajib, `email` valid dan unik, `password` minimal 8 karakter.
-- Room: `name` wajib dan unik.
-- Message: `room_id` dan `user_id` harus tersedia, `message` maksimal 10.000 karakter.
+Setelah message berhasil disimpan oleh queue, event `message.sent` dibroadcast ke channel publik:
+
+```text
+chat.room.{roomId}
+```
+
+Demo menggunakan Laravel Echo dan Pusher JS untuk menerima event tersebut. Pesan ditampilkan segera saat dikirim, lalu disinkronkan dengan event Reverb agar tidak duplikat. Jika Reverb terputus, demo menggunakan polling GET messages setiap 3 detik sebagai fallback.
 
 ## Testing
 
@@ -211,12 +222,10 @@ Endpoint GET mengembalikan HTTP `200 OK`.
 php artisan test
 ```
 
-## Realtime
+## Troubleshooting
 
-WebSocket belum diimplementasikan. Kontrak endpoint realtime sementara adalah:
-
-```text
-ws://127.0.0.1:8000/ws/chat/{roomId}
-```
-
-
+- `SQLSTATE[HY000] [2002]`: pastikan MariaDB/MySQL aktif dan konfigurasi `.env` benar.
+- Data tidak muncul setelah POST: pastikan queue worker aktif pada queue `chat`.
+- Realtime gagal: pastikan `php artisan reverb:start` aktif dan port `8080` tidak digunakan aplikasi lain.
+- HTTP `422`: periksa payload, email unik, password minimum 8 karakter, serta ID room dan user.
+- HTTP `404` pada messages: pastikan room ID tersedia pada `GET /api/rooms`.

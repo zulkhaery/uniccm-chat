@@ -107,8 +107,8 @@
                                 <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3">
                                     <div>
                                         <h2 class="h5 mb-1">3. Chat Room</h2>
-                                        <p class="text-secondary small mb-0">
-                                            Pesan diperbarui otomatis setiap 3 detik.
+                                        <p id="realtimeStatus" class="text-secondary small mb-0">
+                                            Menghubungkan realtime...
                                         </p>
                                     </div>
                                     <div class="d-flex gap-2">
@@ -165,11 +165,52 @@
         </div>
 
         <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+        <script src="https://js.pusher.com/8.4.0/pusher.min.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/laravel-echo@2.2.0/dist/echo.iife.js"></script>
         <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
         <script>
             $(function () {
                 const apiBase = '/api';
-                let pollTimer = null;
+                let activeChannel = null;
+                let fallbackTimer = null;
+                let reverbConnection = null;
+
+                function initializeRealtime() {
+                    if (typeof window.Echo === 'undefined' || typeof window.Pusher === 'undefined') {
+                        $('#realtimeStatus').text('Realtime tidak tersedia - menggunakan fallback');
+                        return;
+                    }
+
+                    try {
+                        window.Echo = new window.Echo({
+                            broadcaster: 'reverb',
+                            key: @json(config('broadcasting.connections.reverb.key')),
+                            wsHost: @json(config('broadcasting.connections.reverb.options.host')),
+                            wsPort: @json(config('broadcasting.connections.reverb.options.port')),
+                            wssPort: @json(config('broadcasting.connections.reverb.options.port')),
+                            forceTLS: @json(config('broadcasting.connections.reverb.options.useTLS')),
+                            enabledTransports: ['ws', 'wss'],
+                        });
+
+                        reverbConnection = window.Echo.connector.pusher.connection;
+                        reverbConnection.bind('connected', function () {
+                            $('#realtimeStatus').text('Realtime terhubung');
+                            clearInterval(fallbackTimer);
+                            fallbackTimer = null;
+                        });
+                        reverbConnection.bind('disconnected', function () {
+                            $('#realtimeStatus').text('Realtime terputus - menggunakan fallback');
+                            startFallbackPolling();
+                        });
+                        reverbConnection.bind('error', function () {
+                            $('#realtimeStatus').text('Realtime gagal - menggunakan fallback');
+                            startFallbackPolling();
+                        });
+                    } catch (error) {
+                        $('#realtimeStatus').text('Realtime gagal - menggunakan fallback');
+                        reverbConnection = null;
+                    }
+                }
 
                 function showAlert(message, type) {
                     $('#alertBox')
@@ -215,6 +256,9 @@
                             };
                             showResponse(response);
                             showAlert(response.message || 'Request gagal. Periksa response.', 'danger');
+                            if (options.onFailure) {
+                                options.onFailure(response);
+                            }
                         })
                         .always(function () {
                             setLoading($form, false);
@@ -332,6 +376,64 @@
                         });
                 }
 
+                function appendMessage(message, requestId = null, pending = false) {
+                    const currentUserId = Number($('#userId').val());
+                    const isMe = Number(message.user_id) === currentUserId;
+                    const author = message.user ? message.user.name : `User #${message.user_id}`;
+                    const time = message.created_at
+                        ? new Date(message.created_at).toLocaleTimeString('id-ID')
+                        : '';
+                    const $panel = $('#chatPanel');
+
+                    if ($panel.find('.text-secondary.py-5').length) {
+                        $panel.empty();
+                    }
+
+                    if (requestId) {
+                        $panel.find(`[data-request-id="${requestId}"]`).remove();
+                    }
+
+                    $panel.append(
+                        $('<div></div>')
+                            .addClass(`chat-message mb-3${isMe ? ' me' : ''}`)
+                            .attr('data-request-id', requestId || '')
+                            .append($('<div></div>').text(message.message))
+                            .append($('<small></small>').addClass('d-block mt-1').text(
+                                pending ? `${author} • mengirim...` : `${author} • ${time}`
+                            ))
+                    );
+                    $panel.scrollTop($panel[0].scrollHeight);
+                }
+
+                function subscribeToRoom(roomId) {
+                    if (!window.Echo || !reverbConnection) {
+                        return;
+                    }
+
+                    if (activeChannel) {
+                        window.Echo.leaveChannel(activeChannel);
+                    }
+
+                    activeChannel = `chat.room.${roomId}`;
+                    window.Echo.channel(activeChannel)
+                        .listen('.message.sent', function (event) {
+                            appendMessage(event.message, event.request_id);
+                            showResponse(event);
+                        });
+                }
+
+                function startFallbackPolling() {
+                    if (
+                        fallbackTimer
+                        || reverbConnection?.state === 'connected'
+                        || !$('#roomSelect').val()
+                    ) {
+                        return;
+                    }
+
+                    fallbackTimer = setInterval(loadMessages, 3000);
+                }
+
                 $('#userForm').on('submit', function (event) {
                     event.preventDefault();
                     const $form = $(this);
@@ -386,6 +488,25 @@
                         return;
                     }
 
+                    const messageText = $('#messageInput').val().trim();
+                    if (!messageText) {
+                        showAlert('Pesan tidak boleh kosong.', 'warning');
+                        return;
+                    }
+
+                    const requestId = crypto.randomUUID();
+                    const selectedUser = $('#userId option:selected').text();
+                    const userName = selectedUser.split(' (')[0];
+
+                    appendMessage({
+                        room_id: Number(roomId),
+                        user_id: Number(userId),
+                        message: messageText,
+                        user: { name: userName },
+                    }, requestId, true);
+
+                    $('#messageInput').val('');
+
                     request({
                         form: $form,
                         url: `${apiBase}/messages`,
@@ -393,18 +514,21 @@
                         data: {
                             room_id: Number(roomId),
                             user_id: Number(userId),
-                            message: $('#messageInput').val(),
+                            message: messageText,
+                            request_id: requestId,
                         },
                         onSuccess: function () {
-                            $('#messageInput').val('');
-                            showAlert('Pesan masuk queue. Pesan akan muncul setelah worker selesai.', 'warning');
-                            setTimeout(loadMessages, 1000);
+                            showAlert('Pesan dikirim dan sedang diproses.', 'success');
+                        },
+                        onFailure: function () {
+                            $('#chatPanel').find(`[data-request-id="${requestId}"]`).remove();
                         },
                     });
                 });
 
                 $('#roomSelect').on('change', function () {
-                    clearInterval(pollTimer);
+                    clearInterval(fallbackTimer);
+                    fallbackTimer = null;
 
                     if (!$(this).val()) {
                         $('#chatPanel').html('<div class="text-center text-secondary py-5">Pilih room untuk melihat pesan.</div>');
@@ -412,7 +536,8 @@
                     }
 
                     loadMessages();
-                    pollTimer = setInterval(loadMessages, 3000);
+                    subscribeToRoom($(this).val());
+                    startFallbackPolling();
                 });
 
                 $('#refreshRooms').on('click', function () {
@@ -425,6 +550,7 @@
 
                 loadUsers();
                 loadRooms();
+                initializeRealtime();
             });
         </script>
     </body>

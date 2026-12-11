@@ -5,9 +5,11 @@ namespace Tests\Feature;
 use App\Jobs\CreateMessageJob;
 use App\Jobs\CreateRoomJob;
 use App\Jobs\CreateUserJob;
+use App\Events\ChatMessageSent;
 use App\Models\Room;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
@@ -39,6 +41,8 @@ class ExampleTest extends TestCase
 
     public function test_live_chat_api_creates_records_through_queue_jobs(): void
     {
+        Event::fake([ChatMessageSent::class]);
+
         $this->postJson('/api/users', [
             'name' => 'Budi',
             'email' => 'budi@example.com',
@@ -61,9 +65,11 @@ class ExampleTest extends TestCase
             'room_id' => $room->id,
             'user_id' => $user->id,
             'message' => 'Halo!',
+            'request_id' => '8f14e45f-ea6f-4b58-85d7-3cde6ffb9a17',
         ])
             ->assertAccepted()
-            ->assertJsonPath('status', 'queued');
+            ->assertJsonPath('status', 'queued')
+            ->assertJsonPath('request_id', '8f14e45f-ea6f-4b58-85d7-3cde6ffb9a17');
 
         $this->assertDatabaseHas('users', [
             'email' => 'budi@example.com',
@@ -76,6 +82,7 @@ class ExampleTest extends TestCase
             'user_id' => $user->id,
             'message' => 'Halo!',
         ]);
+        Event::assertDispatched(ChatMessageSent::class);
     }
 
     public function test_live_chat_api_lists_database_records(): void
@@ -144,5 +151,23 @@ class ExampleTest extends TestCase
             ->assertAccepted();
 
         Queue::assertPushedOn('chat', CreateMessageJob::class);
+    }
+
+    public function test_chat_message_event_broadcasts_to_room_channel(): void
+    {
+        $user = User::factory()->create();
+        $room = Room::create(['name' => 'General']);
+        $message = $room->messages()->create([
+            'user_id' => $user->id,
+            'message' => 'Halo!',
+        ]);
+
+        $event = new ChatMessageSent($message, 'request-1');
+
+        $this->assertSame("chat.room.{$room->id}", $event->broadcastOn()->name);
+        $this->assertSame('message.sent', $event->broadcastAs());
+        $this->assertSame($message->id, $event->broadcastWith()['message']->id);
+        $this->assertSame($user->name, $event->broadcastWith()['message']->user->name);
+        $this->assertSame('request-1', $event->broadcastWith()['request_id']);
     }
 }

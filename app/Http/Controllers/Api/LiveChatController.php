@@ -74,10 +74,13 @@ class LiveChatController extends Controller
             'room_id' => ['required', 'integer', 'exists:rooms,id'],
             'user_id' => ['required', 'integer', 'exists:users,id'],
             'message' => ['required', 'string', 'max:10000'],
+            'request_id' => ['nullable', 'uuid'],
         ]);
 
-        $requestId = (string) Str::uuid();
-        CreateMessageJob::dispatch($validated)->onQueue('chat');
+        $requestId = $validated['request_id'] ?? (string) Str::uuid();
+        unset($validated['request_id']);
+
+        CreateMessageJob::dispatch($validated, $requestId)->onQueue('chat');
 
         return response()->json([
             'status' => 'queued',
