@@ -4,7 +4,7 @@ API live chat berbasis Laravel dengan database MariaDB/MySQL dan Laravel databas
 
 ## Dokumentasi API
 
-Clone repo, jalankan php artisan serve, kemudian buka halaman dokumentasi API & demo chat di:
+Clone repo, jalankan `php artisan serve`, kemudian buka halaman dokumentasi API & demo chat di:
 
 ```text
 https://localhost:xxxx
