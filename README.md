@@ -78,12 +78,39 @@ Demo menggunakan Bootstrap dan jQuery untuk:
    QUEUE_CONNECTION=database
    ```
 
-7. Jalankan migrasi:
+7. Siapkan struktur database dengan salah satu cara berikut.
+
+   **Opsi A - Import SQL (direkomendasikan untuk testing):**
+
+   Import file `db-chat.sql` yang berada di root project ke database `chat`.
+
+   Melalui phpMyAdmin:
+
+   1. Pilih database `chat`.
+   2. Buka tab **Import**.
+   3. Pilih file `db-chat.sql`.
+   4. Klik **Import**.
+
+   Atau melalui terminal:
+
+   ```bash
+   mysql -u root -p chat < db-chat.sql
+   ```
+
+   Jika username atau password berbeda, sesuaikan perintah di atas.
+
+   > File `db-chat.sql` berisi struktur tabel dan data testing. Import akan
+   > menghapus tabel dengan nama yang sama sebelum membuatnya kembali.
+
+   **Opsi B - Menggunakan migrasi Laravel:**
 
    ```bash
    php artisan config:clear
    php artisan migrate
    ```
+
+   Jangan menjalankan kedua opsi bersamaan pada database yang sama. Pilih
+   import SQL atau migrasi Laravel.
 
 ## Menjalankan Aplikasi
 

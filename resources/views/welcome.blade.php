@@ -286,10 +286,26 @@ QUEUE_CONNECTION=database</pre>
                         Sesuaikan username dan password dengan konfigurasi MariaDB/MySQL lokal.
                     </li>
                     <li>
-                        Bersihkan cache konfigurasi dan jalankan migrasi:
+                        Siapkan struktur database dengan salah satu cara berikut.
+                        <p><strong>Opsi A - Import SQL (direkomendasikan untuk testing):</strong></p>
+                        <p>
+                            Pilih database <code>chat</code> di phpMyAdmin, buka tab
+                            <code>Import</code>, lalu pilih file <code>db-chat.sql</code>
+                            dari folder root project dan klik <code>Import</code>.
+                        </p>
+                        <pre>mysql -u root -p chat &lt; db-chat.sql</pre>
+                        <p>
+                            File SQL berisi struktur tabel dan data testing. Import akan
+                            menghapus tabel dengan nama yang sama sebelum membuatnya kembali.
+                        </p>
+                        <p><strong>Opsi B - Menggunakan migrasi Laravel:</strong></p>
                         <pre>php artisan config:clear
 php artisan migrate</pre>
                         Migrasi membuat tabel users, rooms, messages, jobs, job_batches, dan failed_jobs.
+                        <p>
+                            Jangan menjalankan import SQL dan migrasi pada database yang sama.
+                            Pilih salah satu opsi.
+                        </p>
                     </li>
                 </ol>
             </section>
